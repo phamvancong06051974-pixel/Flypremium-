@@ -1,0 +1,165 @@
+-- Chống Kick
+local mt = getrawmetatable(game)
+local oldNamecall = mt.__namecall
+local oldIndex = mt.__index
+
+setreadonly(mt, false)
+
+mt.__index = newcclosure(function(self, k)
+    if k == "Kick" then
+        return function() return nil end
+    end
+    return oldIndex(self, k)
+end)
+
+mt.__namecall = newcclosure(function(self, ...)
+    if getnamecallmethod() == "Kick" then
+        return nil
+    end
+    return oldNamecall(self, ...)
+end)
+
+setreadonly(mt, true)
+
+-- Chống Teleport (hook __namecall giống Kick)
+local mtTeleport = getrawmetatable(game:GetService("TeleportService"))
+local oldTeleportNamecall = mtTeleport.__namecall
+setreadonly(mtTeleport, false)
+mtTeleport.__namecall = newcclosure(function(self, ...)
+    local method = getnamecallmethod()
+    if method == "Teleport" or method == "TeleportToPlaceInstance" or method == "TeleportPartyAsync" or method == "QueueTeleport" then
+        return nil
+    end
+    return oldTeleportNamecall(self, ...)
+end)
+setreadonly(mtTeleport, true)
+
+-- CHỐNG REMOTEEVENT/REMOTEFUNCTION (danh sách bạn cung cấp)
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local eventNames = {
+    "update_user_roles",
+    "create_user",
+    "RE/Snapshot/RealiableChannel",
+    "2b264b5d-572b-4b5e-abdd-37f48bde792d",
+    "2d3f3f9c-2e4d-4e51-b56c-da1d78a270c1",
+    "RE/CraftingMachineService/CraftNow",
+    "893265ca-bd19-4718-bb3e-05796556bf5d",
+    "FriendMain",
+    "a1eaa489-5721-4f32-b396-0d379a548301",
+}
+
+for _, name in ipairs(eventNames) do
+    local remote = ReplicatedStorage:FindFirstChild(name, true)
+    if remote then
+        if remote:IsA("RemoteEvent") then
+            remote.OnClientEvent:Connect(function(...)
+                print("Đã CHẶN RemoteEvent:", name)
+                return nil
+            end)
+        elseif remote:IsA("RemoteFunction") then
+            remote.OnClientInvoke = function(...)
+                print("Đã CHẶN RemoteFunction:", name)
+                return nil
+            end
+        end
+    end
+end
+
+-- Fly
+local player = game.Players.LocalPlayer
+local camera = workspace.CurrentCamera
+local flying = false
+local defaultSpeed = 38
+local holdingSpeed = 26
+local flyButton
+
+function isHoldingBrainot(char)
+    for _,v in ipairs(char:GetChildren()) do
+        if (v:IsA("Tool") or v:IsA("Model") or v:IsA("Part")) and v.Name:lower():find("brainot") then
+            return true
+        end
+    end
+    return false
+end
+
+function startFly()
+    flying = true
+    flyButton.Text = "Tắt Fly"
+    flyButton.BackgroundColor3 = Color3.fromRGB(255, 85, 85)
+    local char = player.Character
+    local hum = char and char:FindFirstChildOfClass("Humanoid")
+    local root = char and char:FindFirstChild("HumanoidRootPart")
+    if hum and root then
+        local bv = Instance.new("BodyVelocity")
+        bv.MaxForce = Vector3.new(1e6, 1e6, 1e6)
+        bv.Parent = root
+        bv.Velocity = Vector3.new(0,0,0)
+        while flying and player.Character and player.Character:FindFirstChild("HumanoidRootPart") do
+            local currentSpeed = defaultSpeed
+            if isHoldingBrainot(char) then currentSpeed = holdingSpeed end
+            bv.Velocity = camera.CFrame.LookVector * currentSpeed
+            wait(0.01)
+        end
+        bv:Destroy()
+    end
+end
+
+function stopFly()
+    flying = false
+    flyButton.Text = "Bật Fly"
+    flyButton.BackgroundColor3 = Color3.fromRGB(0, 170, 255)
+end
+
+-- Tạo menu, đảm bảo PlayerGui đã tồn tại
+local function createMenu()
+    local gui = Instance.new("ScreenGui")
+    gui.Name = "MobileFlyMenu"
+    gui.ResetOnSpawn = false
+
+    if not player:FindFirstChildOfClass("PlayerGui") and not player.PlayerGui then
+        repeat wait() until player:FindFirstChildOfClass("PlayerGui") or player.PlayerGui
+    end
+    gui.Parent = player:FindFirstChildOfClass("PlayerGui") or player.PlayerGui
+
+    local frame = Instance.new("Frame", gui)
+    frame.BackgroundColor3 = Color3.fromRGB(35, 35, 45)
+    frame.Position = UDim2.new(0.25, 0, 0.1, 0)
+    frame.Size = UDim2.new(0, 180, 0, 100)
+    frame.AnchorPoint = Vector2.new(0,0)
+    frame.BackgroundTransparency = 0.15
+    frame.Active = true
+    -- frame.Draggable = true -- Bỏ nếu lỗi
+
+    local uicorner = Instance.new("UICorner", frame)
+    uicorner.CornerRadius = UDim.new(0, 18)
+
+    local title = Instance.new("TextLabel", frame)
+    title.Text = "Fly Steal a Brainot"
+    title.Font = Enum.Font.GothamBold
+    title.TextColor3 = Color3.fromRGB(255, 215, 0)
+    title.Size = UDim2.new(1, 0, 0, 32)
+    title.Position = UDim2.new(0, 0, 0, 0)
+    title.BackgroundTransparency = 1
+
+    flyButton = Instance.new("TextButton", frame)
+    flyButton.Text = "Bật Fly"
+    flyButton.Font = Enum.Font.Gotham
+    flyButton.TextColor3 = Color3.fromRGB(255,255,255)
+    flyButton.Size = UDim2.new(0.8, 0, 0, 40)
+    flyButton.Position = UDim2.new(0.1, 0, 0.5, 0)
+    flyButton.BackgroundColor3 = Color3.fromRGB(0, 170, 255)
+
+    local flyCorner = Instance.new("UICorner", flyButton)
+    flyCorner.CornerRadius = UDim.new(0, 12)
+
+    flyButton.MouseButton1Click:Connect(function()
+        if not flying then
+            startFly()
+        else
+            stopFly()
+        end
+    end)
+end
+
+-- Tạo menu
+createMenu()
